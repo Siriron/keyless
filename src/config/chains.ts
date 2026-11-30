@@ -1,6 +1,6 @@
 // Single source of truth for network and deployment constants.
 // CONTRACT_ADDRESS is a plain constant: set it to the deployed StudioNet address.
-export const CONTRACT_ADDRESS: string = '';
+export const CONTRACT_ADDRESS: string = '0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF';
 
 export const STUDIONET = {
   chainId: '0xF22F', // 61999

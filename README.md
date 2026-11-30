@@ -8,7 +8,7 @@
 
 <br />
 
-![Status](https://img.shields.io/badge/status-building-yellow?style=flat-square)
+![Status](https://img.shields.io/badge/status-deployed%20on%20StudioNet-yellow?style=flat-square)
 ![Network](https://img.shields.io/badge/network-StudioNet-blue?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%20%2B%20Vite%20%2B%20GenVM-d9482b?style=flat-square)
@@ -91,7 +91,7 @@ Rung 4 cannot be declared; it would promise nothing.
 
 | Network | Address | Explorer |
 |---|---|---|
-| StudioNet | not deployed yet | n/a |
+| StudioNet | `0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF` | [View](https://explorer-studio.genlayer.com/address/0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF) |
 
 StudioNet is a temporary test network: deployed addresses may not survive resets. The repository tests below are the proof of behavior, not the address.
 
@@ -150,7 +150,7 @@ LICENSE                            MIT
 
 </div>
 
-72 direct-mode tests pass (`pytest tests -q -p no:cacheprovider`), plus `genvm-lint check` and `typecheck`, and the frontend builds. The tests run the real contract with the web and the model mocked: they prove validation, the quote gate, validator agreement (including the one-rung tolerance that never flips a settlement), exact settlement amounts and recipients, the stale-challenge exit and the withdrawal path. Planted bugs (a `status_code` read, a missing flip check, a wrong payout) each fail the suite. They do not prove how real models judge code, real network behavior, real multi-node timing, or how Studio surfaces transactions. The contract is not deployed and the wallet flows in the app have not been exercised against a live network. The judge reads one file; privileges granted by an inherited contract elsewhere are invisible unless the quote shows them.
+72 direct-mode tests pass (`pytest tests -q -p no:cacheprovider`), plus `genvm-lint check` and `typecheck`, and the frontend builds. The tests run the real contract with the web and the model mocked: they prove validation, the quote gate, validator agreement (including the one-rung tolerance that never flips a settlement), exact settlement amounts and recipients, the stale-challenge exit and the withdrawal path. Planted bugs (a `status_code` read, a missing flip check, a wrong payout) each fail the suite. They do not prove how real models judge code, real network behavior, real multi-node timing, or how Studio surfaces transactions. The contract is deployed on StudioNet but no live transaction has been verified by me, and the wallet flows in the app have not been exercised against a live network. The judge reads one file; privileges granted by an inherited contract elsewhere are invisible unless the quote shows them.
 
 <br />
 

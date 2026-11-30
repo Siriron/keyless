@@ -1,5 +1,7 @@
 # Deployment
 
+Current StudioNet deployment: `0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF` (https://explorer-studio.genlayer.com/address/0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF).
+
 1. Install the tools and run the checks:
    ```bash
    pip install "genlayer-test==0.29.2" genvm-linter
