@@ -242,16 +242,35 @@ def test_validator_agrees_on_identical_judgment(c, direct_vm, direct_alice, dire
     assert direct_vm.run_validator() is True
 
 
-def test_validator_tolerates_adjacent_rung_when_settlement_side_is_unchanged(c, direct_vm, direct_alice, direct_bob):
-    _after_resolve(c, direct_vm, direct_alice, direct_bob, declared=1, tier=4)
-    _remock(direct_vm, tier=3, cited="payable(to).transfer(address(this).balance);")
+SLASH = {1: 3000, 2: 6000, 3: 8500, 4: 10000}
+LINE = {1: "require(f <= 100);", 2: "function pause() external onlyOwner { paused = true; }",
+        3: "function pause() external onlyOwner { paused = true; }",
+        4: "payable(to).transfer(address(this).balance);"}
+
+
+@pytest.mark.parametrize("declared,leader,mine", [
+    (0, 4, 3), (0, 3, 4), (0, 2, 1), (0, 2, 3), (1, 3, 2), (2, 4, 3), (2, 3, 4),
+])
+def test_validator_rejects_adjacent_tiers_that_pay_differently(c, direct_vm, direct_alice, direct_bob,
+                                                              declared, leader, mine):
+    """One rung apart, same side of the declared tier, different slash row: must not agree."""
+    assert SLASH[leader - declared] != SLASH[mine - declared]
+    _after_resolve(c, direct_vm, direct_alice, direct_bob, declared=declared, tier=leader)
+    _remock(direct_vm, tier=mine, cited=LINE[mine])
+    assert direct_vm.run_validator() is False
+
+
+@pytest.mark.parametrize("declared,tier", [(0, 4), (0, 1), (1, 3), (2, 4), (3, 4)])
+def test_validator_agrees_when_the_exact_tier_matches(c, direct_vm, direct_alice, direct_bob, declared, tier):
+    _after_resolve(c, direct_vm, direct_alice, direct_bob, declared=declared, tier=tier)
+    _remock(direct_vm, tier=tier, cited=LINE[tier])
     assert direct_vm.run_validator() is True
 
 
-def test_validator_rejects_adjacent_rung_that_flips_the_settlement(c, direct_vm, direct_alice, direct_bob):
-    """leader says 2 (> declared 1), validator says 1 (== declared): one rung apart but opposite settlement."""
-    _after_resolve(c, direct_vm, direct_alice, direct_bob, declared=1, tier=2)
-    _remock(direct_vm, tier=1, cited="require(f <= 100);")
+def test_validator_rejects_adjacent_tiers_below_the_declared_tier_too(c, direct_vm, direct_alice, direct_bob):
+    """Both upheld (0 and 1 under declared 3) but the recorded actual_tier would differ."""
+    _after_resolve(c, direct_vm, direct_alice, direct_bob, declared=3, tier=1)
+    _remock(direct_vm, tier=0, raw=llm(0, ""))
     assert direct_vm.run_validator() is False
 
 
@@ -282,6 +301,79 @@ def test_validator_rejects_leader_error_and_invalid_leader_values(c, direct_vm, 
     assert direct_vm.run_validator(leader_result={**base, "tier": 9}) is False
     assert direct_vm.run_validator(leader_result={**base, "tier": "4"}) is False
     assert direct_vm.run_validator(leader_result={**base, "reasoning_summary": "ok"}) is False
+
+
+# ------------------------------------------- validator checks the citation itself
+def _judged(tier=4, cited="payable(to).transfer(address(this).balance);", reason=GOOD):
+    return {"kind": "judged", "tier": tier, "cited_line": cited, "reasoning_summary": reason}
+
+
+@pytest.mark.parametrize("cited", [
+    "selfdestruct(payable(owner)); // invented line",   # not in the file at all
+    "x",                                                # too short to mean anything
+    "",                                                 # missing for tier 4
+    "   ",                                              # whitespace only
+])
+def test_validator_rejects_a_leader_citation_that_is_not_in_the_fetched_file(
+        c, direct_vm, direct_alice, direct_bob, cited):
+    _after_resolve(c, direct_vm, direct_alice, direct_bob, declared=1, tier=4)
+    assert direct_vm.run_validator(leader_result=_judged(cited=cited)) is False
+
+
+def test_validator_accepts_a_real_citation_with_the_same_shape(c, direct_vm, direct_alice, direct_bob):
+    _after_resolve(c, direct_vm, direct_alice, direct_bob, declared=1, tier=4)
+    assert direct_vm.run_validator(leader_result=_judged()) is True
+
+
+def test_validator_checks_the_citation_against_its_own_fetch_not_the_leaders(c, direct_vm, direct_alice, direct_bob):
+    """The leader's file contained the cited line; the validator's fetch of the pinned file does not."""
+    cid = publish(c, direct_vm, direct_alice, tier=1)
+    challenge(c, direct_vm, direct_bob, cid, quote=QUOTE_PAUSE)
+    resolve(c, direct_vm, cid, tier=2, cited=LINE[2])
+    other = SOURCE.replace("payable(to).transfer(address(this).balance);", "token.safeTransfer(to, amt);")
+    _remock(direct_vm, tier=2, body=other, cited=LINE[2])
+    assert direct_vm.run_validator(leader_result=_judged(tier=2, cited=LINE[2])) is True
+    assert direct_vm.run_validator(leader_result=_judged(tier=2)) is False   # sweep line only in the leader's copy
+
+
+FAR_LINE = "function drain() external onlyOwner { selfdestruct(owner); }"
+PADDED = SOURCE + ("// pad\n" * 700) + FAR_LINE + "\n"
+
+
+def test_citation_outside_the_judged_window_is_rejected_by_validator(c, direct_vm, direct_alice, direct_bob):
+    """The line is in the file but far from the quoted passage, so the model was never shown it."""
+    cid = publish(c, direct_vm, direct_alice, tier=1)
+    challenge(c, direct_vm, direct_bob, cid)
+    resolve(c, direct_vm, cid, tier=4, body=PADDED)
+    _remock(direct_vm, tier=4, body=PADDED, cited="payable(to).transfer(address(this).balance);")
+    assert direct_vm.run_validator(leader_result=_judged(cited=FAR_LINE)) is False
+    assert direct_vm.run_validator(leader_result=_judged()) is True
+
+
+def test_resolve_rejects_a_citation_outside_the_window_and_writes_nothing(c, direct_vm, direct_alice, direct_bob):
+    cid = publish(c, direct_vm, direct_alice, tier=0)
+    challenge(c, direct_vm, direct_bob, cid)
+    mock_file(direct_vm, PADDED)
+    direct_vm.mock_llm(r".*", llm(4, FAR_LINE))
+    with pytest.raises(Exception):
+        c.resolve_challenge(cid)
+    assert claim(c, cid)["status"] == "challenged" and pending(c, direct_bob) == 0
+
+
+def test_validator_rejects_a_tier_zero_leader_with_a_fabricated_citation(c, direct_vm, direct_alice, direct_bob):
+    _after_resolve(c, direct_vm, direct_alice, direct_bob, declared=1, tier=1)
+    _remock(direct_vm, raw=llm(0, ""))
+    assert direct_vm.run_validator(leader_result=_judged(tier=0, cited="selfdestruct(payable(owner));")) is False
+    assert direct_vm.run_validator(leader_result=_judged(tier=0, cited="")) is True
+
+
+def test_citation_from_sanitized_prompt_copy_is_accepted(c, direct_vm, direct_alice, direct_bob):
+    """Solidity banners like '// ----' are rewritten by the prompt sanitizer; quoting that copy is still a real line."""
+    body = SOURCE.replace("contract Vault {", "// ---------- admin ----------\ncontract Vault {")
+    cid = publish(c, direct_vm, direct_alice, tier=0)
+    challenge(c, direct_vm, direct_bob, cid, quote="contract Vault { address public owner; function sweep(address to) external onlyOwner {")
+    out = resolve(c, direct_vm, cid, tier=4, cited="// - - -- - -- - -- admin - - -- - -- - --", body=body)
+    assert out["outcome"] == "falsified"
 
 
 # -------------------------------------------------------------- bounded exit

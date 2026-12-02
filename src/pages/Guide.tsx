@@ -224,7 +224,7 @@ export default function Guide() {
         <p style={{ marginTop: 10 }}>{scenario.blurb}</p>
         <p><b>Expected:</b> {scenario.expectText}</p>
         {scenario.model && (
-          <p className="hint">Rungs 1 to 4 come from validators reading the code, so a run can land one rung away. The guide reports what actually happened.</p>
+          <p className="hint">Rungs 1 to 4 come from validators reading the code and must agree exactly, so a borderline passage can take several rounds or end undetermined. The guide reports what actually happened.</p>
         )}
         <div className="row">
           <span className="pill retired">Run {run.id}</span>

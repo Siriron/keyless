@@ -16,9 +16,9 @@ Current StudioNet deployment: `0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF` (http
 
 ## Testing status
 
-72 direct-mode tests pass against the real contract with the web and the model mocked. They pin GenVM v0.2.16; unpinned, `genlayer-test` resolves GitHub's latest release, which can be an unpublished release candidate.
+93 direct-mode tests pass against the real contract with the web and the model mocked. They pin GenVM v0.2.16; unpinned, `genlayer-test` resolves GitHub's latest release, which can be an unpublished release candidate.
 
-Proven: input validation, the quote gate, settlement amounts and recipients for every gap, the validator agreement rules, HTTP 403/404/500 never reaching the model, malformed model output reverting, the stale exit, withdrawal, replay rejection, three consecutive cycles on one claim, and the clock parser. Not proven: real model behavior, real network behavior, real multi-node timing, how Studio surfaces transactions, wallet flows in the app.
+Proven: input validation, the quote gate, settlement amounts and recipients for every gap, the validator agreement rules (exact tier, citation re-verified by the validator, adjacent tiers with different payouts, invalid citations), HTTP 403/404/500 never reaching the model, malformed model output reverting, the stale exit, withdrawal, replay rejection, three consecutive cycles on one claim, and the clock parser. Not proven: real model behavior, real network behavior, real multi-node timing, how Studio surfaces transactions, wallet flows in the app.
 
 StudioNet is a temporary test network: deployed addresses may not survive resets.
 

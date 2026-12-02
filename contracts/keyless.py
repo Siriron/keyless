@@ -33,17 +33,20 @@ VERDICT TRACE (every value and the leader_fn branch that produces it)
                 real substring of the file (ties the reasoning to the evidence)
 
 VALIDATOR RULES
-  kind: exact agreement. rung: ordinal distance <= 1 AND the derived boolean
-  (rung > declared tier) must be identical, so adjacent-rung noise is tolerated
-  but never flips a settlement. Slash and payouts are looked up from tables
-  after consensus, never produced by a model.
+  kind: exact agreement. tier: EXACT agreement, because the tier selects the slash
+  row and adjacent tiers pay differently (gap 1/2/3/4 = 30/60/85/100%). The
+  validator also fetches the pinned file itself, finds the quote itself, and checks
+  the leader's cited_line is a real passage of the window it fetched. Slash and
+  payouts are looked up from tables after consensus, never produced by a model.
 
 DELIBERATE GAPS
   - reasoning_summary is length-checked only; cited_line is the content tie.
   - The judge reads one passage plus context. It does not run or compile code
     and cannot see other files, so a privilege granted by an inherited contract
     in another file is invisible unless the quoted passage shows it.
-  - Void and unclear outcomes return both stakes, so a challenger can retry.
+  - Void and unclear outcomes return the challenger's stake, so a challenger can retry.
+  - Exact tier agreement means a genuinely borderline passage can rotate leaders or end
+    undetermined instead of settling on a guess; that is intended.
 """
 
 from genlayer import *
@@ -256,6 +259,64 @@ def _split_slash(stake, gap) -> int:
     return (int(stake) * bps) // 10000
 
 
+def _prepare(url, quote_norm):
+    """Fetch the pinned file and locate the quote. Deterministic given the file.
+    Returns (state, normalized_file, window); state is void, not_found or ready."""
+    ok, text = _fetch_file(url)
+    if not ok:
+        return "void", "", ""
+    if len(text) > _MAX_FILE_CHARS:
+        return "void", "", ""
+    norm_text = _norm(text)
+    idx = norm_text.find(quote_norm)
+    if idx < 0:
+        return "not_found", norm_text, ""
+    start = max(0, idx - _WINDOW)
+    window = norm_text[start: idx + len(quote_norm) + _WINDOW]
+    return "ready", norm_text, window
+
+
+def _cited_ok(cited, window) -> bool:
+    """A cited line must be a real passage of the window the model was shown. The prompt
+    copy of the window is sanitized, so a line quoted from that copy is accepted too."""
+    if not isinstance(cited, str) or len(cited) < 8 or len(window) == 0:
+        return False
+    if cited in window:
+        return True
+    return cited in _norm(_sanitize(window, 2 * _WINDOW + _MAX_QUOTE + 50))
+
+
+def _judge_from(state, window, quote_norm) -> dict:
+    if state == "void":
+        return {"kind": "void", "tier": -1, "cited_line": "", "reasoning_summary": "file fetch failed"}
+    if state == "not_found":
+        return {"kind": "not_found", "tier": -1, "cited_line": "", "reasoning_summary": "quote not in file"}
+    prompt = (
+        _CHARTER + "\n\n"
+        "QUOTED PASSAGE:\n" + _wrap_untrusted("QUOTE", _sanitize(quote_norm, _MAX_QUOTE)) + "\n\n"
+        "SURROUNDING SOURCE (same file, pinned commit):\n"
+        + _wrap_untrusted("SOURCE", _sanitize(window, 2 * _WINDOW + _MAX_QUOTE + 50)) + "\n\n"
+        'Respond ONLY with JSON using exactly these keys: {"tier": "0"|"1"|"2"|"3"|"4"|"unclear", '
+        '"cited_line": "<one line copied exactly from the source that decides the tier>", '
+        '"reasoning_summary": "<concise, must refer to the cited line>"}'
+    )
+    result = gl.nondet.exec_prompt(prompt, response_format="json")
+    if not isinstance(result, dict):
+        raise gl.vm.UserError("llm_non_dict_response")
+    tier = _coerce_tier(_first(result, _TIER_ALIASES))
+    if tier == -2:
+        raise gl.vm.UserError("llm_invalid_tier")
+    raw_reason = _first(result, _REASONING_ALIASES)
+    reason = raw_reason if isinstance(raw_reason, str) else ""
+    raw_cited = _first(result, _CITED_ALIASES)
+    cited = _norm(raw_cited) if isinstance(raw_cited, str) else ""
+    if tier == -1:
+        return {"kind": "unclear", "tier": -1, "cited_line": "", "reasoning_summary": reason}
+    if tier >= 1 and not _cited_ok(cited, window):
+        raise gl.vm.UserError("cited_line_not_in_file")
+    return {"kind": "judged", "tier": tier, "cited_line": cited, "reasoning_summary": reason}
+
+
 @allow_storage
 @dataclass
 class Claim:
@@ -389,42 +450,8 @@ class Keyless(gl.Contract):
         quote_norm = _norm(c_mem.quote)
 
         def leader_fn():
-            ok, text = _fetch_file(url)
-            if not ok:
-                return {"kind": "void", "tier": -1, "cited_line": "", "reasoning_summary": "file fetch failed"}
-            if len(text) > _MAX_FILE_CHARS:
-                return {"kind": "void", "tier": -1, "cited_line": "", "reasoning_summary": "file too large"}
-            norm_text = _norm(text)
-            idx = norm_text.find(quote_norm)
-            if idx < 0:
-                return {"kind": "not_found", "tier": -1, "cited_line": "", "reasoning_summary": "quote not in file"}
-            start = max(0, idx - _WINDOW)
-            window = norm_text[start: idx + len(quote_norm) + _WINDOW]
-            prompt = (
-                _CHARTER + "\n\n"
-                "QUOTED PASSAGE:\n" + _wrap_untrusted("QUOTE", _sanitize(quote_norm, _MAX_QUOTE)) + "\n\n"
-                "SURROUNDING SOURCE (same file, pinned commit):\n"
-                + _wrap_untrusted("SOURCE", _sanitize(window, 2 * _WINDOW + _MAX_QUOTE + 50)) + "\n\n"
-                'Respond ONLY with JSON using exactly these keys: {"tier": "0"|"1"|"2"|"3"|"4"|"unclear", '
-                '"cited_line": "<one line copied exactly from the source that decides the tier>", '
-                '"reasoning_summary": "<concise, must refer to the cited line>"}'
-            )
-            result = gl.nondet.exec_prompt(prompt, response_format="json")
-            if not isinstance(result, dict):
-                raise gl.vm.UserError("llm_non_dict_response")
-            tier = _coerce_tier(_first(result, _TIER_ALIASES))
-            if tier == -2:
-                raise gl.vm.UserError("llm_invalid_tier")
-            raw_reason = _first(result, _REASONING_ALIASES)
-            reason = raw_reason if isinstance(raw_reason, str) else ""
-            raw_cited = _first(result, _CITED_ALIASES)
-            cited = _norm(raw_cited) if isinstance(raw_cited, str) else ""
-            if tier == -1:
-                return {"kind": "unclear", "tier": -1, "cited_line": "", "reasoning_summary": reason}
-            if tier >= 1:
-                if len(cited) < 8 or cited not in norm_text:
-                    raise gl.vm.UserError("cited_line_not_in_file")
-            return {"kind": "judged", "tier": tier, "cited_line": cited, "reasoning_summary": reason}
+            state, norm_text, window = _prepare(url, quote_norm)
+            return _judge_from(state, window, quote_norm)
 
         def validator_fn(leaders_res) -> bool:
             if not isinstance(leaders_res, gl.vm.Return):
@@ -434,8 +461,10 @@ class Keyless(gl.Contract):
                 return False
             if leader.get("kind") not in ("void", "not_found", "unclear", "judged"):
                 return False
+            # the validator fetches the pinned file itself and finds the quote itself
             try:
-                mine = leader_fn()
+                state, norm_text, window = _prepare(url, quote_norm)
+                mine = _judge_from(state, window, quote_norm)
             except Exception:
                 return False
             if not isinstance(mine, dict):
@@ -445,13 +474,18 @@ class Keyless(gl.Contract):
             if leader.get("kind") == "judged":
                 lt = leader.get("tier")
                 mt = mine.get("tier")
-                if not isinstance(lt, int) or not isinstance(mt, int):
+                if not isinstance(lt, int) or isinstance(lt, bool) or not isinstance(mt, int):
                     return False
                 if lt < 0 or lt > 4 or mt < 0 or mt > 4:
                     return False
-                if abs(lt - mt) > 1:
+                # the tier selects the slash row, so it must match exactly
+                if lt != mt:
                     return False
-                if (lt > declared) != (mt > declared):
+                # the leader's citation must be a real line of the file this validator fetched
+                cited = leader.get("cited_line", "")
+                if lt >= 1 and not _cited_ok(cited, window):
+                    return False
+                if lt == 0 and cited != "" and not _cited_ok(cited, window):
                     return False
                 reason = leader.get("reasoning_summary", "")
                 if not isinstance(reason, str) or len(reason.strip()) < _MIN_REASONING_LEN:

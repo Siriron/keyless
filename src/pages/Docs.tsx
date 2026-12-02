@@ -60,9 +60,10 @@ export default function Docs() {
       </table>
       <h3>Validator agreement</h3>
       <p>
-        The outcome kind must match exactly. A judged rung may differ by one rung, but only if both rungs fall on the
-        same side of the declared tier, so adjacent-rung noise never flips a settlement. Rungs 1 to 4 also need a
-        deciding line that really is in the file. Amounts are never produced by a model.
+        The outcome kind must match exactly, and so must the judged tier: the tier selects the slash row, so adjacent
+        tiers that pay differently never count as agreement. Each validator fetches the file itself and checks that the
+        leader&apos;s cited line is a real passage of the window it fetched. A borderline passage can therefore rotate
+        leaders or end undetermined. Amounts are never produced by a model.
       </p>
 
       <h2 id="contract">Smart contract</h2>

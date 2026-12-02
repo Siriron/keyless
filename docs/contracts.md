@@ -26,12 +26,14 @@ Falsified: challenger is credited `challenger stake + slash`, publisher is credi
 ## Validator agreement
 
 - `kind` must match exactly (`void`, `not_found`, `unclear`, `judged`).
-- For `judged`: both rungs are integers 0 to 4, differ by at most one, and `rung > declared` must be identical for both. The reasoning summary must be at least 20 characters.
+- For `judged`: both tiers are integers 0 to 4 and must be **identical**. The tier selects the slash row (gap 1/2/3/4 = 30/60/85/100%), so adjacent tiers that pay differently never count as agreement. The reasoning summary must be at least 20 characters.
+- Each validator fetches the pinned file itself, locates the quote itself, and checks that the leader's `cited_line` is a real passage of the window it fetched (at least 8 characters; required for tiers 1 to 4, and checked for tier 0 if present). A citation that is absent from the file, or present but outside the judged window, fails agreement. The same check runs in the leader, so an invalid citation reverts the round.
 - The settlement amount is never an LLM output.
 
 ## Deliberate gaps
 
 - `reasoning_summary` is length-checked only; `cited_line` is the check that ties the answer to the file.
+- Exact tier agreement means a borderline passage can rotate leaders or end undetermined instead of settling on a guess; that is intended.
 - One file per claim; inherited or external privileges are invisible unless quoted.
 - Unclear and failed rounds return the challenger stake, so a challenger can retry.
 - Time uses `_now_epoch_seconds()` (hand-parsed ISO string); no live cross-validator check of the clock was run.
