@@ -91,7 +91,7 @@ Rung 4 cannot be declared; it would promise nothing.
 
 | Network | Address | Explorer |
 |---|---|---|
-| StudioNet | `0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF` | [View](https://explorer-studio.genlayer.com/address/0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF) |
+| StudioNet | `0xE0f85D34371Df6F343617314dbD12341E4EBb2f1` | [View](https://explorer-studio.genlayer.com/address/0xE0f85D34371Df6F343617314dbD12341E4EBb2f1) |
 
 StudioNet is a temporary test network: deployed addresses may not survive resets. The repository tests below are the proof of behavior, not the address.
 

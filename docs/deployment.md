@@ -1,6 +1,6 @@
 # Deployment
 
-Current StudioNet deployment: `0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF` (https://explorer-studio.genlayer.com/address/0x2582C68CD7261E7F2e63E86E29F5ABeCC2EF77CF).
+Current StudioNet deployment: `0xE0f85D34371Df6F343617314dbD12341E4EBb2f1` (https://explorer-studio.genlayer.com/address/0xE0f85D34371Df6F343617314dbD12341E4EBb2f1).
 
 1. Install the tools and run the checks:
    ```bash
